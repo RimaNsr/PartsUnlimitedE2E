@@ -1,0 +1,64 @@
+
+name: PartsUnlimited CI-CD
+
+on:
+  push:
+    branches:
+      - main
+      - master
+
+jobs:
+  test:
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Setup NuGet
+        uses: NuGet/setup-nuget@v2
+
+      - name: Restore NuGet packages
+        run: nuget restore PartsUnlimited-aspnet45/PartsUnlimited.sln
+
+      - name: Build website
+        run: >
+          msbuild PartsUnlimited-aspnet45/src/PartsUnlimitedWebsite/PartsUnlimitedWebsite.csproj
+          /p:Configuration=Release
+          /p:VisualStudioVersion=17.0
+
+      - name: Build unit tests
+        run: >
+          msbuild PartsUnlimited-aspnet45/test/PartsUnlimited.UnitTests/PartsUnlimited.UnitTests.csproj
+          /p:Configuration=Release
+
+      - name: Run unit tests
+        shell: powershell
+        run: |
+          $testDll = Get-ChildItem `
+            "PartsUnlimited-aspnet45/test/PartsUnlimited.UnitTests" `
+            -Filter "PartsUnlimited.UnitTests.dll" `
+            -Recurse | Select-Object -First 1
+
+          if (-not $testDll) {
+            throw "Test assembly not found"
+          }
+
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+
+          $vstest = & $vswhere -latest -products '*' `
+            -find 'Common7\IDE\CommonExtensions\Microsoft\TestWindow\vstest.console.exe' |
+            Select-Object -First 1
+
+          if (-not $vstest) {
+            throw "VSTest not found"
+          }
+
+          & $vstest $testDll.FullName
+
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
