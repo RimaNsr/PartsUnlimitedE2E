@@ -9,39 +9,59 @@ on:
 
 jobs:
   test:
+    name: Test and Build
     runs-on: windows-2022
 
     steps:
+      # 1. Télécharger le code source
       - name: Checkout code
         uses: actions/checkout@v4
 
+      # 2. Configurer MSBuild
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v2
 
+      # 3. Configurer NuGet
       - name: Setup NuGet
         uses: NuGet/setup-nuget@v2
 
+      # 4. Restaurer les dépendances
       - name: Restore NuGet packages
-        run: nuget restore PartsUnlimited-aspnet45/PartsUnlimited.sln
+        run: |
+          nuget restore PartsUnlimited-aspnet45/PartsUnlimited.sln
 
+      # 5. Installer les assemblies .NET Framework 4.5.1
+      - name: Install .NET Framework 4.5.1 reference assemblies
+        shell: powershell
+        run: |
+          nuget install Microsoft.NETFramework.ReferenceAssemblies.net451 `
+            -Version 1.0.3 `
+            -OutputDirectory packages
+
+      # 6. Compiler le site web
       - name: Build website
         run: >
           msbuild PartsUnlimited-aspnet45/src/PartsUnlimitedWebsite/PartsUnlimitedWebsite.csproj
           /p:Configuration=Release
           /p:VisualStudioVersion=17.0
+          /p:FrameworkPathOverride="${{ github.workspace }}\packages\Microsoft.NETFramework.ReferenceAssemblies.net451.1.0.3\build\.NETFramework\v4.5.1"
 
+      # 7. Compiler les tests unitaires
       - name: Build unit tests
         run: >
           msbuild PartsUnlimited-aspnet45/test/PartsUnlimited.UnitTests/PartsUnlimited.UnitTests.csproj
           /p:Configuration=Release
+          /p:VisualStudioVersion=17.0
 
+      # 8. Exécuter les tests unitaires
       - name: Run unit tests
         shell: powershell
         run: |
           $testDll = Get-ChildItem `
             "PartsUnlimited-aspnet45/test/PartsUnlimited.UnitTests" `
             -Filter "PartsUnlimited.UnitTests.dll" `
-            -Recurse | Select-Object -First 1
+            -Recurse |
+            Select-Object -First 1
 
           if (-not $testDll) {
             throw "Test assembly not found"
